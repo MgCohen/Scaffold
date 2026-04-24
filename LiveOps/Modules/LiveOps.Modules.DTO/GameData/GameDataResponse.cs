@@ -13,10 +13,7 @@ namespace LiveOps.Modules.DTO.GameData
 
         public IReadOnlyList<GameDataModuleError> ModuleLoadErrors { get; set; } = Array.Empty<GameDataModuleError>();
 
-        public GameDataResponse(
-            GameDataPayload gameData,
-            bool isPartial = false,
-            IReadOnlyList<GameDataModuleError>? moduleLoadErrors = null)
+        public GameDataResponse(GameDataPayload gameData, bool isPartial = false, IReadOnlyList<GameDataModuleError>? moduleLoadErrors = null)
         {
             GameData = gameData;
             IsPartial = isPartial;

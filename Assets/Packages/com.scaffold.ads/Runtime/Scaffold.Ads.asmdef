@@ -10,8 +10,7 @@
     "allowUnsafeCode": false,
     "overrideReferences": false,
     "precompiledReferences": [
-        "LiveOps.DTO.dll",
-        "LiveOps.Modules.DTO.dll"
+        "LiveOps.DTO.dll"
     ],
     "autoReferenced": true,
     "defineConstraints": [],

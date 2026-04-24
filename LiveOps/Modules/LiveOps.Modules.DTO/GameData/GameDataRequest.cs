@@ -8,7 +8,6 @@ namespace LiveOps.Modules.DTO.GameData
     [GameApiKey("GameData")]
     public class GameDataRequest : ModuleRequest<GameDataResponse>
     {
-
         public GameDataRequest()
         {
         }

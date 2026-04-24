@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using LiveOps.ModuleFetchData;
-using LiveOps.Modules.DTO.Gold;
+using LiveOps.DTO.GameModule;
 using Newtonsoft.Json;
 using Unity.Services.CloudCode.Core;
 using Xunit;
@@ -11,6 +11,11 @@ namespace LiveOps.Tests
 {
     public sealed class DataCacheExtensionsTests
     {
+        private sealed class TestCacheEntry : IGameModuleData
+        {
+            public string Key => nameof(TestCacheEntry);
+        }
+
         private sealed class MemoryPlayerCache : IPlayerData
         {
             private readonly Dictionary<string, string> _raw = new(StringComparer.Ordinal);
@@ -72,12 +77,12 @@ namespace LiveOps.Tests
             IPlayerData cache = new MemoryPlayerCache();
             IExecutionContext ctx = null!;
 
-            GoldPersistence first = await cache.GetOrSet(ctx, new GoldPersistence(), useWriteLock: false);
+            TestCacheEntry first = await cache.GetOrSet(ctx, new TestCacheEntry(), useWriteLock: false);
             Assert.NotNull(first);
 
-            GoldPersistence second = await cache.GetOrSet(ctx, new GoldPersistence(), useWriteLock: false);
+            TestCacheEntry second = await cache.GetOrSet(ctx, new TestCacheEntry(), useWriteLock: false);
             Assert.NotNull(second);
-            Assert.True(await cache.Exists(ctx, nameof(GoldPersistence)));
+            Assert.True(await cache.Exists(ctx, nameof(TestCacheEntry)));
         }
     }
 }
