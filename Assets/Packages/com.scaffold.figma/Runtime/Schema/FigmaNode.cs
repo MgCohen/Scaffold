@@ -5,17 +5,17 @@ namespace Scaffold.Figma.Schema
     [Serializable]
     public class FigmaNode
     {
-        public string id;
-        public string name;
-        public string type;
-        public FigmaRect rect;
-        public FigmaConstraints constraints;
-        public string layoutMode;
-        public float layoutSpacing;
-        public FigmaPadding layoutPadding;
-        public FigmaFill[] fills;
-        public string text;
-        public FigmaTextStyle style;
-        public FigmaNode[] children;
+        public string Id;
+        public string Name;
+        public string NodeKind;
+        public FigmaRect Rect;
+        public FigmaConstraints Constraints;
+        public string LayoutMode;
+        public float LayoutSpacing;
+        public FigmaPadding LayoutPadding;
+        public FigmaFill[] Fills;
+        public string Text;
+        public FigmaTextStyle Style;
+        public FigmaNode[] Children;
     }
 }

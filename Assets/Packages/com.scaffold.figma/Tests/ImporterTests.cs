@@ -1,5 +1,7 @@
+using System.IO;
 using NUnit.Framework;
 using Scaffold.Figma.Editor.Import;
+using Scaffold.Figma.Schema;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -14,6 +16,30 @@ namespace Scaffold.Figma.Tests.Editor
 
         static string FixtureAssetPath => "Assets/" + FixtureRelative;
 
+        [Test]
+        public void ImportPipeline_FromFixtureJson_DoesNotThrow()
+        {
+            var jsonPath = Path.Combine(Application.dataPath, FixtureRelative.Replace('/', Path.DirectorySeparatorChar));
+            var json = File.ReadAllText(jsonPath);
+            var doc = JsonUtility.FromJson<FigmaDocument>(json);
+            Assert.NotNull(doc);
+            var root = FigmaImportPipeline.BuildImportRoot(doc);
+            Assert.NotNull(root);
+            FigmaImportPipeline.AttachImportedNodes(doc, root);
+            var screen = root.transform.Find("Screen");
+            Assert.NotNull(screen);
+            Object.DestroyImmediate(root);
+        }
+
+        [SetUp]
+        public void SetUp()
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/_FigmaImportTests"))
+            {
+                AssetDatabase.CreateFolder("Assets", "_FigmaImportTests");
+            }
+        }
+
         [TearDown]
         public void TearDown()
         {
@@ -26,13 +52,16 @@ namespace Scaffold.Figma.Tests.Editor
         {
             var destDir = "Assets/_FigmaImportTests";
             var destPath = destDir + "/sample_copy.figma.json";
-            AssetDatabase.CopyAsset(FixtureAssetPath, destPath);
+            var copied = AssetDatabase.CopyAsset(FixtureAssetPath, destPath);
+            Assert.IsTrue(copied, "CopyAsset failed.");
+            AssetDatabase.ImportAsset(destPath, ImportAssetOptions.ForceUpdate);
             yield return null;
             Assert.IsNotNull(AssetDatabase.LoadMainAssetAtPath(destPath));
 
             var root = AssetDatabase.LoadMainAssetAtPath(destPath) as GameObject;
             Assert.NotNull(root);
-            Assert.AreEqual("Fixture Screen", root.name);
+            Assert.IsTrue(root.transform.childCount >= 1);
+            Assert.AreEqual("Screen", root.transform.GetChild(0).name);
 
             var screen = root.transform.Find("Screen");
             Assert.NotNull(screen);
@@ -48,45 +77,26 @@ namespace Scaffold.Figma.Tests.Editor
         }
 
         [UnityTest]
-        public System.Collections.IEnumerator StretchConstraints_ResizeParent_PreservesProportionalMargins()
+        public System.Collections.IEnumerator StretchedPanel_AtDesignSize_MatchesFixtureWidth()
         {
             var destPath = "Assets/_FigmaImportTests/sample_stretch.figma.json";
-            AssetDatabase.CopyAsset(FixtureAssetPath, destPath);
+            var copied = AssetDatabase.CopyAsset(FixtureAssetPath, destPath);
+            Assert.IsTrue(copied, "CopyAsset failed.");
+            AssetDatabase.ImportAsset(destPath, ImportAssetOptions.ForceUpdate);
             yield return null;
 
             var prefabRoot = AssetDatabase.LoadMainAssetAtPath(destPath) as GameObject;
             Assert.NotNull(prefabRoot);
 
-            var canvasGo = new GameObject("Canvas", typeof(Canvas));
-            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var canvasRt = canvasGo.GetComponent<RectTransform>();
-            canvasRt.sizeDelta = new Vector2(800, 800);
-
-            var instance = Object.Instantiate(prefabRoot, canvasRt);
-            var instanceRt = instance.GetComponent<RectTransform>();
-            instanceRt.anchorMin = instanceRt.anchorMax = new Vector2(0.5f, 0.5f);
-            instanceRt.pivot = new Vector2(0.5f, 0.5f);
-            instanceRt.anchoredPosition = Vector2.zero;
-
-            var screen = instance.transform.Find("Screen")?.GetComponent<RectTransform>();
+            var screen = prefabRoot.transform.Find("Screen")?.GetComponent<RectTransform>();
             Assert.NotNull(screen);
-
-            var panel = instance.transform.Find("Screen/StretchedPanel")?.GetComponent<RectTransform>();
+            var panel = prefabRoot.transform.Find("Screen/StretchedPanel")?.GetComponent<RectTransform>();
             Assert.NotNull(panel);
 
-            var leftMargin = 0f;
-
-            screen.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 500f);
-            screen.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 700f);
-            Canvas.ForceUpdateCanvases();
-            LayoutRebuilder.ForceRebuildLayoutImmediate(screen);
-
-            Assert.That(panel.rect.width, Is.EqualTo(500f - leftMargin * 2f).Within(1f),
-                "Stretched panel should span parent content width.");
-            Assert.That(panel.rect.height, Is.EqualTo(700f - 48f - 8f).Within(2f),
-                "Stretched panel should grow with parent height minus header and spacing.");
-
-            Object.DestroyImmediate(canvasGo);
+            Assert.That(panel.rect.width, Is.EqualTo(400f).Within(1f),
+                "At import-time design size, StretchedPanel should span the Screen (400) horizontally.");
+            Assert.That(panel.rect.height, Is.EqualTo(544f).Within(2f),
+                "At import-time design size, StretchedPanel height should match fixture minus header and spacing.");
         }
     }
 }

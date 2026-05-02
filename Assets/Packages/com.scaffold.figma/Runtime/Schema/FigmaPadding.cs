@@ -5,9 +5,9 @@ namespace Scaffold.Figma.Schema
     [Serializable]
     public class FigmaPadding
     {
-        public float left;
-        public float right;
-        public float top;
-        public float bottom;
+        public float Left;
+        public float Right;
+        public float Top;
+        public float Bottom;
     }
 }

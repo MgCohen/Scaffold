@@ -1,3 +1,4 @@
+using Scaffold.Figma;
 using Scaffold.Figma.Schema;
 using UnityEngine;
 
@@ -7,151 +8,184 @@ namespace Scaffold.Figma.Editor.Import
     {
         internal static void Apply(FigmaNode node, RectTransform rt, RectTransform parentRt)
         {
-            var c = node.constraints;
-            var hz = c != null && !string.IsNullOrEmpty(c.horizontal) ? c.horizontal : "CENTER";
-            var vt = c != null && !string.IsNullOrEmpty(c.vertical) ? c.vertical : "CENTER";
+            var c = node.Constraints;
+            var hz = AxisOrDefault(c?.Horizontal, "CENTER");
+            var vt = AxisOrDefault(c?.Vertical, "CENTER");
+            GetAnchorsPivots(hz, vt, out var amin, out var amax, out var pivot);
+            ApplyAnchoring(node, rt, parentRt, amin, amax, pivot);
+        }
 
-            GetAnchorsPivots(hz, vt, out var anchorMin, out var anchorMax, out var pivot);
-
+        static void ApplyAnchoring(FigmaNode node, RectTransform rt, RectTransform parentRt, Vector2 amin, Vector2 amax, Vector2 pivot)
+        {
             var local = RectInParentUnitySpace(node, parentRt);
-            var w = node.rect.width;
-            var h = node.rect.height;
-            var left = local.x;
-            var bottom = local.y;
-
-            rt.anchorMin = anchorMin;
-            rt.anchorMax = anchorMax;
+            var w = node.Rect.Width;
+            var h = node.Rect.Height;
+            rt.anchorMin = amin;
+            rt.anchorMax = amax;
             rt.pivot = pivot;
-
-            if (anchorMin == anchorMax)
+            if (amin == amax)
             {
-                var pRect = parentRt != null ? parentRt.rect : new Rect(0, 0, 0, 0);
-                var anchorWorld = new Vector2(
-                    Mathf.Lerp(pRect.xMin, pRect.xMax, anchorMin.x),
-                    Mathf.Lerp(pRect.yMin, pRect.yMax, anchorMin.y));
-                var pivotParent = new Vector2(left + pivot.x * w, bottom + pivot.y * h);
-                rt.anchoredPosition = pivotParent - anchorWorld;
-                rt.sizeDelta = new Vector2(w, h);
+                var bottomLeft = PinnedBottomLeftInParentSpace(node, parentRt);
+                ApplyPinned(rt, parentRt, amin, pivot, bottomLeft, w, h);
                 return;
             }
-
-            var parentW = ParentWidthLocal(parentRt);
-            var parentH = ParentHeightLocal(parentRt);
-            float right = parentW - (left + w);
-            float top = parentH - (bottom + h);
-
-            var centerX = left + w * 0.5f + (right - left) * (pivot.x - 0.5f);
-            var centerY = bottom + h * 0.5f + (top - bottom) * (pivot.y - 0.5f);
-            rt.anchoredPosition = new Vector2(centerX, centerY);
-            rt.sizeDelta = new Vector2(-(left + right), -(top + bottom));
+            ApplyStretched(rt, parentRt, pivot, local, w, h);
         }
 
-        static float ParentWidthLocal(RectTransform parentRt)
+        static Vector2 PinnedBottomLeftInParentSpace(FigmaNode node, RectTransform parentRt)
         {
-            var src = parentRt != null ? parentRt.GetComponent<FigmaNodeRectSource>() : null;
-            if (src != null)
-                return src.FigmaRect.width;
-            return parentRt != null ? parentRt.rect.width : 0f;
-        }
-
-        static float ParentHeightLocal(RectTransform parentRt)
-        {
-            var src = parentRt != null ? parentRt.GetComponent<FigmaNodeRectSource>() : null;
-            if (src != null)
-                return src.FigmaRect.height;
-            return parentRt != null ? parentRt.rect.height : 0f;
-        }
-
-        /// <summary>
-        /// Bottom-left corner of node's rect in parent local space (Unity y-up).
-        /// </summary>
-        static Vector2 RectInParentUnitySpace(FigmaNode node, RectTransform parentRt)
-        {
-            float lx = node.rect.x;
-            float lyFromParentTop = node.rect.y;
+            float lx = node.Rect.X;
+            float lyFromParentTop = node.Rect.Y;
             if (parentRt != null)
             {
                 var p = parentRt.GetComponent<FigmaNodeRectSource>();
                 if (p != null)
                 {
-                    lx -= p.FigmaRect.x;
-                    lyFromParentTop -= p.FigmaRect.y;
+                    lx -= p.CachedRect.X;
+                    lyFromParentTop -= p.CachedRect.Y;
                 }
             }
+            return new Vector2(lx, -lyFromParentTop - node.Rect.Height);
+        }
 
-            var ph = parentRt != null ? parentRt.GetComponent<FigmaNodeRectSource>()?.FigmaRect.height ?? 0f : 0f;
-            var unityY = ph - lyFromParentTop - node.rect.height;
+        static void ApplyPinned(RectTransform rt, RectTransform parentRt, Vector2 anchorMin, Vector2 pivot, Vector2 local, float w, float h)
+        {
+            var pRect = parentRt != null ? parentRt.rect : new Rect(0, 0, 0, 0);
+            var ax = Mathf.Lerp(pRect.xMin, pRect.xMax, anchorMin.x);
+            var ay = Mathf.Lerp(pRect.yMin, pRect.yMax, anchorMin.y);
+            var anchorWorld = new Vector2(ax, ay);
+            var pivotParent = new Vector2(local.x + pivot.x * w, local.y + pivot.y * h);
+            rt.anchoredPosition = pivotParent - anchorWorld;
+            rt.sizeDelta = new Vector2(w, h);
+        }
+
+        static void ApplyStretched(RectTransform rt, RectTransform parentRt, Vector2 pivot, Vector2 local, float w, float h)
+        {
+            var parentW = ParentWidthLocal(parentRt);
+            var parentH = ParentHeightLocal(parentRt);
+            var left = local.x;
+            var bottom = local.y;
+            var right = parentW - (left + w);
+            var top = parentH - (bottom + h);
+            var cx = left + w * 0.5f + (right - left) * (pivot.x - 0.5f);
+            var cy = bottom + h * 0.5f + (top - bottom) * (pivot.y - 0.5f);
+            rt.anchoredPosition = new Vector2(cx, cy);
+            rt.sizeDelta = new Vector2(-(left + right), -(top + bottom));
+        }
+
+        static float ParentWidthLocal(RectTransform parentRt)
+        {
+            if (parentRt != null)
+            {
+                var rw = parentRt.rect.width;
+                if (rw > 0.01f)
+                {
+                    return rw;
+                }
+            }
+            var src = parentRt != null ? parentRt.GetComponent<FigmaNodeRectSource>() : null;
+            if (src != null)
+            {
+                return src.CachedRect.Width;
+            }
+            return parentRt != null ? parentRt.rect.width : 0f;
+        }
+
+        static float ParentHeightLocal(RectTransform parentRt)
+        {
+            if (parentRt != null)
+            {
+                var rh = parentRt.rect.height;
+                if (rh > 0.01f)
+                {
+                    return rh;
+                }
+            }
+            var src = parentRt != null ? parentRt.GetComponent<FigmaNodeRectSource>() : null;
+            if (src != null)
+            {
+                return src.CachedRect.Height;
+            }
+            return parentRt != null ? parentRt.rect.height : 0f;
+        }
+
+        static Vector2 RectInParentUnitySpace(FigmaNode node, RectTransform parentRt)
+        {
+            float lx = node.Rect.X;
+            float lyFromParentTop = node.Rect.Y;
+            if (parentRt != null)
+            {
+                var p = parentRt.GetComponent<FigmaNodeRectSource>();
+                if (p != null)
+                {
+                    lx -= p.CachedRect.X;
+                    lyFromParentTop -= p.CachedRect.Y;
+                }
+            }
+            var src = parentRt != null ? parentRt.GetComponent<FigmaNodeRectSource>() : null;
+            var ph = src != null ? src.CachedRect.Height : 0f;
+            var unityY = ph - lyFromParentTop - node.Rect.Height;
             return new Vector2(lx, unityY);
+        }
+
+        static string AxisOrDefault(string value, string fallback)
+        {
+            return string.IsNullOrEmpty(value) ? fallback : value;
         }
 
         static void GetAnchorsPivots(string hz, string vt, out Vector2 anchorMin, out Vector2 anchorMax, out Vector2 pivot)
         {
-            float axMin;
-            float axMax;
-            float px;
-            switch (hz)
-            {
-                case "LEFT":
-                    axMin = axMax = 0f;
-                    px = 0f;
-                    break;
-                case "RIGHT":
-                    axMin = axMax = 1f;
-                    px = 1f;
-                    break;
-                case "LEFT_RIGHT":
-                    axMin = 0f;
-                    axMax = 1f;
-                    px = 0.5f;
-                    break;
-                case "SCALE":
-                    axMin = 0f;
-                    axMax = 1f;
-                    px = 0.5f;
-                    break;
-                default:
-                    axMin = axMax = 0.5f;
-                    px = 0.5f;
-                    break;
-            }
-
-            float ayMin;
-            float ayMax;
-            float py;
-            switch (vt)
-            {
-                case "TOP":
-                    ayMin = ayMax = 1f;
-                    py = 1f;
-                    break;
-                case "BOTTOM":
-                    ayMin = ayMax = 0f;
-                    py = 0f;
-                    break;
-                case "TOP_BOTTOM":
-                    ayMin = 0f;
-                    ayMax = 1f;
-                    py = 0.5f;
-                    break;
-                case "SCALE":
-                    ayMin = 0f;
-                    ayMax = 1f;
-                    py = 0.5f;
-                    break;
-                default:
-                    ayMin = ayMax = 0.5f;
-                    py = 0.5f;
-                    break;
-            }
-
-            anchorMin = new Vector2(axMin, ayMin);
-            anchorMax = new Vector2(axMax, ayMax);
-
+            MapHorizontal(hz, out var ax0, out var ax1, out var px);
+            MapVertical(vt, out var ay0, out var ay1, out var py);
+            anchorMin = new Vector2(ax0, ay0);
+            anchorMax = new Vector2(ax1, ay1);
             if (hz == "LEFT_RIGHT" || hz == "SCALE")
+            {
                 px = 0.5f;
+            }
             if (vt == "TOP_BOTTOM" || vt == "SCALE")
+            {
                 py = 0.5f;
+            }
             pivot = new Vector2(px, py);
+        }
+
+        static void MapHorizontal(string hz, out float min, out float max, out float pivot)
+        {
+            var t = HorizontalAxis(hz);
+            min = t.Min;
+            max = t.Max;
+            pivot = t.Pivot;
+        }
+
+        static (float Min, float Max, float Pivot) HorizontalAxis(string hz)
+        {
+            return hz switch
+            {
+                "LEFT" => (0f, 0f, 0f),
+                "RIGHT" => (1f, 1f, 1f),
+                "LEFT_RIGHT" or "SCALE" => (0f, 1f, 0.5f),
+                _ => (0.5f, 0.5f, 0.5f),
+            };
+        }
+
+        static void MapVertical(string vt, out float min, out float max, out float pivot)
+        {
+            var t = VerticalAxis(vt);
+            min = t.Min;
+            max = t.Max;
+            pivot = t.Pivot;
+        }
+
+        static (float Min, float Max, float Pivot) VerticalAxis(string vt)
+        {
+            return vt switch
+            {
+                "TOP" => (1f, 1f, 1f),
+                "BOTTOM" => (0f, 0f, 0f),
+                "TOP_BOTTOM" or "SCALE" => (0f, 1f, 0.5f),
+                _ => (0.5f, 0.5f, 0.5f),
+            };
         }
     }
 }

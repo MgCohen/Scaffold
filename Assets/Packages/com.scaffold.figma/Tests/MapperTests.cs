@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Scaffold.Figma;
 using Scaffold.Figma.Editor.Import;
 using Scaffold.Figma.Schema;
 using UnityEngine;
@@ -10,20 +11,27 @@ namespace Scaffold.Figma.Tests.Editor
         [Test]
         public void ConstraintMapper_LeftTop_Pin_MatchesExpectedAnchoredPosition()
         {
-            var parentGo = new GameObject("Parent");
-            var parentRt = parentGo.AddComponent<RectTransform>();
-            parentGo.AddComponent<FigmaNodeRectSource>().Init(new FigmaRect { x = 0, y = 0, width = 400, height = 600 });
+            var parentGo = new GameObject("Parent", typeof(RectTransform));
+            var parentRt = parentGo.GetComponent<RectTransform>();
+            Assert.IsNotNull(parentRt);
+            parentGo.AddComponent<FigmaNodeRectSource>().Init(
+                new FigmaRect { X = 0, Y = 0, Width = 400, Height = 600 });
 
+            parentRt.anchorMin = new Vector2(0f, 1f);
+            parentRt.anchorMax = new Vector2(0f, 1f);
+            parentRt.pivot = new Vector2(0f, 1f);
+            parentRt.anchoredPosition = Vector2.zero;
             parentRt.sizeDelta = new Vector2(400, 600);
 
             var node = new FigmaNode
             {
-                rect = new FigmaRect { x = 16, y = 8, width = 200, height = 32 },
-                constraints = new FigmaConstraints { horizontal = "LEFT", vertical = "TOP" }
+                Rect = new FigmaRect { X = 16, Y = 8, Width = 200, Height = 32 },
+                Constraints = new FigmaConstraints { Horizontal = "LEFT", Vertical = "TOP" }
             };
 
-            var childGo = new GameObject("Child");
-            var childRt = childGo.AddComponent<RectTransform>();
+            var childGo = new GameObject("Child", typeof(RectTransform));
+            var childRt = childGo.GetComponent<RectTransform>();
+            Assert.IsNotNull(childRt);
             childRt.SetParent(parentRt, false);
 
             ConstraintMapper.Apply(node, childRt, parentRt);

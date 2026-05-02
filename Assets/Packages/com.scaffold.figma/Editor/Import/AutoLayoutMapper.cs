@@ -8,44 +8,64 @@ namespace Scaffold.Figma.Editor.Import
     {
         internal static void Apply(FigmaNode node, GameObject go)
         {
-            var mode = node.layoutMode;
-            if (string.IsNullOrEmpty(mode) || mode == "NONE")
+            if (!TryGetAxisLayout(node, go, out var axis))
+            {
                 return;
+            }
+            ConfigureAxis(axis, node);
+        }
 
-            LayoutGroup lg = null;
+        static bool TryGetAxisLayout(FigmaNode node, GameObject go, out HorizontalOrVerticalLayoutGroup axis)
+        {
+            axis = null;
+            var mode = node.LayoutMode;
+            if (string.IsNullOrEmpty(mode) || mode == "NONE")
+            {
+                return false;
+            }
+            return TryAxisForMode(mode, go, out axis);
+        }
+
+        static bool TryAxisForMode(string mode, GameObject go, out HorizontalOrVerticalLayoutGroup axis)
+        {
+            axis = null;
             if (mode == "HORIZONTAL")
             {
-                var h = go.GetComponent<HorizontalLayoutGroup>();
-                if (h == null) h = go.AddComponent<HorizontalLayoutGroup>();
-                lg = h;
+                axis = GetOrAdd<HorizontalLayoutGroup>(go);
+                return true;
             }
-            else if (mode == "VERTICAL")
+            if (mode == "VERTICAL")
             {
-                var v = go.GetComponent<VerticalLayoutGroup>();
-                if (v == null) v = go.AddComponent<VerticalLayoutGroup>();
-                lg = v;
+                axis = GetOrAdd<VerticalLayoutGroup>(go);
+                return true;
             }
-            else
-                return;
+            return false;
+        }
 
-            lg.spacing = node.layoutSpacing;
-            var pad = node.layoutPadding;
+        static T GetOrAdd<T>(GameObject go) where T : Component
+        {
+            var c = go.GetComponent<T>();
+            if (c != null)
+            {
+                return c;
+            }
+            return go.AddComponent<T>();
+        }
+
+        static void ConfigureAxis(HorizontalOrVerticalLayoutGroup lg, FigmaNode node)
+        {
+            lg.spacing = node.LayoutSpacing;
+            var pad = node.LayoutPadding;
             if (pad != null)
             {
-                lg.padding.left = Mathf.RoundToInt(pad.left);
-                lg.padding.right = Mathf.RoundToInt(pad.right);
-                lg.padding.top = Mathf.RoundToInt(pad.top);
-                lg.padding.bottom = Mathf.RoundToInt(pad.bottom);
+                lg.padding.left = Mathf.RoundToInt(pad.Left);
+                lg.padding.right = Mathf.RoundToInt(pad.Right);
+                lg.padding.top = Mathf.RoundToInt(pad.Top);
+                lg.padding.bottom = Mathf.RoundToInt(pad.Bottom);
             }
-
             lg.childAlignment = TextAnchor.UpperLeft;
-            lg.childForceExpandWidth = lg is HorizontalLayoutGroup;
-            lg.childForceExpandHeight = lg is VerticalLayoutGroup;
-
-            var fitter = go.GetComponent<ContentSizeFitter>();
-            if (fitter == null) fitter = go.AddComponent<ContentSizeFitter>();
-            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-            fitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
+            lg.childForceExpandWidth = lg is VerticalLayoutGroup;
+            lg.childForceExpandHeight = lg is HorizontalLayoutGroup;
         }
     }
 }
